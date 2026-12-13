@@ -1,0 +1,139 @@
+version: 2
+
+models:
+  - name: dim_customer
+    description: >
+      One row per customer version (SCD Type 2 on city, state, zip). Type 1
+      attributes come from the current staging row; signup_date is Type 0.
+    columns:
+      - name: customer_key
+        description: >
+          Surrogate key. Must be unique because it is the primary key that
+          both fact tables join to; a duplicate would fan out every order line
+          for that customer and double their revenue. It is also the only
+          column that tells customer 5's Austin and Round Rock versions apart.
+        tests:
+          - unique
+          - not_null
+      - name: is_current
+        description: >
+          'Y' for the open version, 'N' for closed versions. Dashboards filter
+          on is_current = 'Y' to count customers once; any other value would
+          make customers disappear from or double up in that count.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Y', 'N']
+
+  - name: dim_restaurant
+    description: One row per restaurant, all 42 from the master table (Type 1).
+    columns:
+      - name: restaurant_key
+        description: >
+          Surrogate key joined by both fact tables. Restaurants 41 and 42 look
+          like duplicates of 1 and 2 (M1); keeping them as separate keys is a
+          deliberate decision, and this test proves no restaurant appears twice.
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_menu_item
+    description: >
+      One row per menu item (214), with the restaurant name and cuisine
+      flattened in.
+    columns:
+      - name: item_key
+        description: >
+          Surrogate key for menu items. A duplicate would double the sales of
+          that item in menu-performance reports.
+        tests:
+          - unique
+          - not_null
+      - name: item_category
+        description: >
+          Menu category. In fp_orders the same category appeared in up to 15
+          raw spellings (DRINK, drink, Drink); this test guarantees the
+          dimension only carries the five clean labels, so category reports
+          group each category once.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Drink', 'Dessert', 'Entree', 'Side', 'Appetizer']
+
+  - name: dim_driver
+    description: One row per driver (30), Type 1.
+    columns:
+      - name: driver_key
+        description: Surrogate key; a duplicate would double that driver's deliveries.
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_date
+    description: One row per order date; date_key is YYYYMMDD.
+    columns:
+      - name: date_key
+        description: >
+          Smart key in YYYYMMDD form. Must be unique because both fact tables
+          join on it; two rows for one date would double that day's revenue
+          in every monthly and weekday report.
+        tests:
+          - unique
+          - not_null
+
+  - name: fct_order_lines
+    description: One row per item line on one order (5,011 rows).
+    columns:
+      - name: customer_key
+        description: >
+          Foreign key to dim_customer, found with the order date (Type 2
+          lookup). not_null proves every line found the customer version that
+          was valid on its order date; a gap between effective and expiration
+          dates would leave NULL keys and drop revenue from customer reports.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: item_key
+        description: >
+          Foreign key to dim_menu_item. Every one of the 213 items sold must
+          exist in the 214-item master, or its sales would vanish from
+          category reports.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_menu_item')
+                field: item_key
+      - name: restaurant_key
+        description: Foreign key to dim_restaurant; NULL would remove sales from restaurant rankings.
+        tests:
+          - not_null
+      - name: date_key
+        description: Foreign key to dim_date; NULL would remove the line from every time-based report.
+        tests:
+          - not_null
+      - name: payment_method
+        description: >
+          Degenerate dimension. Five raw labels (paypal, PayPal, card, Card,
+          apple_pay) must reduce to three, or payment-mix reports would split
+          one method into two rows.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['card', 'paypal', 'apple_pay']
+
+  - name: fct_orders
+    description: One row per order (2,600 rows); holds the order-level tip.
+    columns:
+      - name: order_id
+        description: >
+          Degenerate dimension and the grain of this table. Must be unique
+          because tip is stored here once per order; a duplicate order would
+          count its tip twice, the overcounting problem found in M2.
+        tests:
+          - unique
+          - not_null
