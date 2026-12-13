@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: metroeats
+    description: Raw MetroEats food-delivery exports, loaded unchanged in Milestone 1.
+    database: aly6600-lab1
+    schema: final_project
+    tables:
+      - name: fp_orders
+        description: Flat order export. One row per item line; order, customer and restaurant details repeat on every line.
+      - name: fp_customers
+        description: Customer master, one row per customer (200 rows).
+      - name: fp_restaurants
+        description: Restaurant master, one row per restaurant (42 rows, including 41 and 42 with no orders).
+      - name: fp_menu_items
+        description: Menu item master, one row per item (214 rows).
+      - name: fp_drivers
+        description: Driver master, one row per driver (30 rows).

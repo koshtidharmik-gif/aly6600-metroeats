@@ -1,0 +1,34 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: >
+      One row per customer from the fp_customers master (200 rows). Text is
+      trimmed; NULL emails and phones are kept as NULL.
+    columns:
+      - name: customer_id
+        description: >
+          Natural key of the customer. Must be unique because dim_customer is
+          built by joining the snapshot to this model on customer_id; a
+          duplicate here would double every customer version and every order
+          line that joins to it, inflating revenue per customer.
+        tests:
+          - unique
+          - not_null
+
+  - name: stg_orders
+    description: >
+      One row per item line from fp_orders (5,011 rows). Adds line_number
+      because (order_id, item_id) repeats in 23 groups. Payment method and
+      order status are standardized with LOWER(TRIM()).
+    columns:
+      - name: order_status
+        description: >
+          Standardized order outcome. M1 found five raw labels (delivered,
+          Delivered, DELIVERED, cancelled, Cancelled). Every revenue query
+          filters on 'delivered', so any label that escaped standardization
+          would silently drop those orders from revenue.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'cancelled']
